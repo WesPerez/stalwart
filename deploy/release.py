@@ -93,7 +93,10 @@ def stage(revision, request):
     with tempfile.TemporaryDirectory(prefix='.delivery-', dir=ROOT) as scratch:
         scratch = Path(scratch); archive = scratch / 'artifact.zip'
         with open(archive, 'wb') as stream:
-            subprocess.run(['gh', 'api', f'repositories/{REPO_ID}/{match[1]}', '-H', 'Accept: application/octet-stream'],
+            command = ['gh', 'api', f'repositories/{REPO_ID}/{match[1]}']
+            if match[1].startswith('releases/'):
+                command += ['-H', 'Accept: application/octet-stream']
+            subprocess.run(command,
                            stdout=stream, timeout=300, check=True)
         if 'sha256:' + digest(archive) != artifact['digest']: raise ValueError('artifact digest mismatch')
         package = scratch / 'runtime.tar.gz'
