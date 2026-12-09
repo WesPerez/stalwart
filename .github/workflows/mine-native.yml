@@ -1,0 +1,52 @@
+name: Native mail server
+on:
+  push:
+    branches: [MINE]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: native-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  CI_FALLBACK_CONTRACT: '1'
+  SOURCE_SHA: ${{ vars.CI_SOURCE_SHA || github.sha }}
+  CARGO_TERM_COLOR: always
+  CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
+  CARGO_BUILD_JOBS: '3'
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: stalwart-community-rocks-native-v1
+          cache-on-failure: true
+      - name: Build native Community server
+        run: |
+          cargo build --locked --release -p stalwart --no-default-features --features rocks
+      - name: Verify and package
+        run: |
+          python3 - <<'PY'
+          import ast, pathlib
+          for path in pathlib.Path('deploy').glob('*.py'):
+              ast.parse(path.read_text(), filename=str(path))
+          PY
+          target/release/stalwart --version
+          mkdir -p package/deploy
+          cp target/release/stalwart package/
+          cp deploy/*.py package/deploy/
+          cp deploy/stalwart.service package/deploy/
+          cp Cargo.lock package/
+          printf '%s\n' "$SOURCE_SHA" > package/REVISION
+          python3 deploy/package.py package
+          tar -czf stalwart-native.tar.gz -C package .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stalwart-native-linux-amd64
+          path: stalwart-native.tar.gz
+          compression-level: 0
+          retention-days: 7
