@@ -1,7 +1,7 @@
 name: Native mail server
 on:
   push:
-    branches: [MINE]
+    branches: [mine]
   workflow_dispatch:
 permissions:
   contents: read

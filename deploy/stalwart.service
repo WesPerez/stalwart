@@ -8,7 +8,12 @@ Type=simple
 User=stalwart
 Group=stalwart
 ExecStart=/opt/stalwart/current/stalwart --config /etc/stalwart/config.json
-Environment=STALWART_RECOVERY_MODE_BIND=127.0.0.1:18081
+Environment=STALWART_RECOVERY_MODE_BIND=127.0.0.1
+Environment=STALWART_RECOVERY_MODE_PORT=18080
+EnvironmentFile=-/etc/stalwart/recovery.env
+Environment=STALWART_HOSTNAME=mail.weesai.com
+Environment=STALWART_PUBLIC_URL=https://mail.weesai.com
+ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=60

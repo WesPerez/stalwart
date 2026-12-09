@@ -16,5 +16,6 @@ version = subprocess.check_output([str((root / 'stalwart').resolve()), '--versio
 }, indent=2) + '\n')
 files = {str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest()
          for p in sorted(root.rglob('*')) if p.is_file()}
-(root / 'files.json').write_text(json.dumps(files, indent=2) + '\n')
 (root / 'SHA256SUMS').write_text(''.join(f'{v}  {k}\n' for k, v in files.items()))
+files['SHA256SUMS'] = hashlib.sha256((root/'SHA256SUMS').read_bytes()).hexdigest()
+(root / 'files.json').write_text(json.dumps(files, indent=2) + '\n')

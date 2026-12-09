@@ -22,7 +22,7 @@ BACKUP = Path('/var/backups/stalwart')
 REPO = 'WesPerez/stalwart'
 REPO_ID = 1490136026
 WORKFLOW = '.github/workflows/mine-native.yml'
-REF = 'refs/heads/MINE'
+REF = 'refs/heads/mine'
 ROUTER = '/usr/local/lib/github-ci-fallback/router_client.py'
 
 def run(*args, **kwargs):
@@ -127,21 +127,43 @@ def main():
     parser.add_argument('--stage-only', action='store_true')
     parser.add_argument('--backup-only', action='store_true')
     parser.add_argument('--poll', action='store_true')
+    parser.add_argument('--resume', action='store_true')
     args = parser.parse_args()
     os.umask(0o077); ROOT.mkdir(parents=True, exist_ok=True)
-    (ROOT/'releases').mkdir(exist_ok=True)
+    ROOT.chmod(0o755)
+    (ROOT/'releases').mkdir(exist_ok=True); (ROOT/'releases').chmod(0o755)
     lock = open(ROOT/'.deployment.lock', 'a'); fcntl.flock(lock, fcntl.LOCK_EX|fcntl.LOCK_NB)
+    journal = json.loads((ROOT/'deployment.json').read_text()) if (ROOT/'deployment.json').exists() else {}
+    unfinished = journal.get('phase') == 'switching'
+    if unfinished and not args.resume:
+        raise RuntimeError('Unfinished deployment; preserve its recovery group and use --resume after inspection')
+    if args.resume:
+        if not unfinished: raise RuntimeError('No unfinished deployment')
+        if (ROOT/'current/REVISION').read_text().strip()!=journal['commit']:
+            raise RuntimeError('Interrupted deployment pointer mismatch')
+        run('systemctl', 'start', 'stalwart.service')
+        for attempt in range(30):
+            try: health(); break
+            except Exception:
+                if attempt == 29: raise
+                time.sleep(1)
+        journal.update(phase='healthy', updatedAt=time.time())
+        write_json(ROOT/'deployment.json', journal)
+        return
     if args.backup_only:
         run('systemctl', 'stop', 'stalwart.service')
         try: snapshot()
         finally: run('systemctl', 'start', 'stalwart.service')
         health(); return
     if args.poll:
-        head = json.loads(run('gh', 'api', f'repositories/{REPO_ID}/commits/MINE'))['sha']
-        if (ROOT/'current/REVISION').exists() and (ROOT/'current/REVISION').read_text().strip()==head: return
+        head = json.loads(run('gh', 'api', f'repositories/{REPO_ID}/commits/mine'))['sha']
+        if (ROOT/'current/REVISION').exists() and (ROOT/'current/REVISION').read_text().strip()==head:
+            if journal.get('phase')!='healthy' or journal.get('commit')!=head:
+                raise RuntimeError('Current release has no completed deployment receipt')
+            health(); return
         candidate = json.loads(run('python3', ROUTER, 'candidate', '--repo', REPO, '--workflow', WORKFLOW,
                                   '--ref', REF, '--sha', head, '--event', 'push'))
-        if not candidate or candidate.get('conclusion')!='success': print('Waiting for verified MINE CI'); return
+        if not candidate or candidate.get('conclusion')!='success': print('Waiting for verified mine CI'); return
         args.sha, args.request = head, str(candidate['id'])
     if not args.sha or not args.request: parser.error('--sha and --request are required')
     target = stage(args.sha, args.request)

@@ -1,0 +1,43 @@
+name: Check native inbound mail
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  CI_FALLBACK_CONTRACT: '1'
+jobs:
+  inbound:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Verify public SMTP TLS and deliver one owned-mailbox test
+        run: |
+          python3 - <<'PY'
+          import email.message, json, smtplib, ssl, time
+          result = {'hostname': 'mail.weesai.com'}
+          try:
+              with smtplib.SMTP('mail.weesai.com', 25, timeout=20) as smtp:
+                  smtp.ehlo()
+                  smtp.starttls(context=ssl.create_default_context())
+                  smtp.ehlo()
+                  marker='stalwart-inbound-ci-${{ github.run_id }}'
+                  msg=email.message.EmailMessage()
+                  msg['From']='agentrouter-checkin@weesai.com'
+                  msg['To']='agentrouter-602026@weesai.com'
+                  msg['Subject']=marker
+                  msg['Message-ID']='<'+marker+'@weesai.com>'
+                  msg.set_content('Controlled inbound delivery verification for the owned mailbox.')
+                  smtp.send_message(msg)
+                  result.update(success=True, messageId=msg['Message-ID'])
+          except Exception as exc:
+              result.update(success=False, error=str(exc))
+          print(json.dumps(result))
+          open('inbound-result.json','w').write(json.dumps(result))
+          if not result['success']: raise SystemExit(1)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: inbound-result
+          path: inbound-result.json
+          retention-days: 3
