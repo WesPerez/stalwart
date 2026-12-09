@@ -51,6 +51,15 @@ def health():
     with urllib.request.urlopen('http://127.0.0.1:18080/healthz/ready', timeout=5) as response:
         if response.status != 200: raise RuntimeError('Stalwart not ready')
 
+def wait_ready():
+    for attempt in range(45):
+        try:
+            health()
+            return
+        except Exception:
+            if attempt == 44: raise
+            time.sleep(1)
+
 def snapshot():
     """Service must be stopped: keep one complete, checksum verified recovery group."""
     assert run('systemctl', 'show', 'stalwart.service', '-p', 'ActiveState', '--value').strip() == b'inactive'
@@ -145,11 +154,7 @@ def main():
         if (ROOT/'current/REVISION').read_text().strip()!=journal['commit']:
             raise RuntimeError('Interrupted deployment pointer mismatch')
         run('systemctl', 'start', 'stalwart.service')
-        for attempt in range(30):
-            try: health(); break
-            except Exception:
-                if attempt == 29: raise
-                time.sleep(1)
+        wait_ready()
         journal.update(phase='healthy', updatedAt=time.time())
         write_json(ROOT/'deployment.json', journal)
         return
@@ -157,7 +162,7 @@ def main():
         run('systemctl', 'stop', 'stalwart.service')
         try: snapshot()
         finally: run('systemctl', 'start', 'stalwart.service')
-        health(); return
+        wait_ready(); return
     if args.poll:
         head = json.loads(run('gh', 'api', f'repositories/{REPO_ID}/commits/mine'))['sha']
         if (ROOT/'current/REVISION').exists() and (ROOT/'current/REVISION').read_text().strip()==head:
@@ -171,7 +176,7 @@ def main():
     if not args.sha or not args.request: parser.error('--sha and --request are required')
     target = stage(args.sha, args.request)
     if args.stage_only: print(target); return
-    initialized = (ETC/'config.json').exists()
+    initialized = (ETC/'config.json').exists() and (ROOT/'current/REVISION').exists()
     previous = str((ROOT/'current').resolve()) if (ROOT/'current').exists() else None
     if initialized:
         run('systemctl', 'stop', 'stalwart.service')
@@ -183,11 +188,7 @@ def main():
     switch(target)
     run('systemctl', 'start', 'stalwart.service')
     if initialized:
-        for attempt in range(30):
-            try: health(); break
-            except Exception:
-                if attempt == 29: raise
-                time.sleep(1)
+        wait_ready()
     write_json(ROOT/'deployment.json', {'phase':'healthy' if initialized else 'bootstrap', 'commit':args.sha,
                'previous':previous, 'recovery':recovery,'request':args.request,'updatedAt':time.time()})
 

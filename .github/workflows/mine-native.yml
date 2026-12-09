@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: native-${{ github.ref }}
   cancel-in-progress: false
@@ -20,12 +21,23 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Reuse an identical verified Rust program
+        id: reuse
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 deploy/reuse-program.py
       - uses: dtolnay/rust-toolchain@stable
+        if: steps.reuse.outputs.reused != 'true'
       - uses: Swatinem/rust-cache@v2
+        if: steps.reuse.outputs.reused != 'true'
         with:
           key: stalwart-community-rocks-native-v1
           cache-on-failure: true
+          cache-workspace-crates: true
       - name: Build native Community server
+        if: steps.reuse.outputs.reused != 'true'
         run: |
           cargo build --locked --release -p stalwart --no-default-features --features rocks
       - name: Verify and package
@@ -41,6 +53,7 @@ jobs:
           cp deploy/*.py package/deploy/
           cp deploy/*.service deploy/*.timer package/deploy/
           cp Cargo.lock package/
+          if [ -f program-origin.json ]; then cp program-origin.json package/; fi
           printf '%s\n' "$SOURCE_SHA" > package/REVISION
           python3 deploy/package.py package
           tar -czf stalwart-native.tar.gz -C package .
