@@ -39,7 +39,7 @@ jobs:
           mkdir -p package/deploy
           cp target/release/stalwart package/
           cp deploy/*.py package/deploy/
-          cp deploy/stalwart.service package/deploy/
+          cp deploy/*.service deploy/*.timer package/deploy/
           cp Cargo.lock package/
           printf '%s\n' "$SOURCE_SHA" > package/REVISION
           python3 deploy/package.py package

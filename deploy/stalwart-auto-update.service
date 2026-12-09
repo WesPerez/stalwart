@@ -1,0 +1,20 @@
+[Unit]
+Description=Update Stalwart from verified mine hosted CI
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/opt/stalwart/deployment.json
+
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=GH_PROMPT_DISABLED=1
+ExecStart=/usr/local/sbin/stalwart-native-release --poll
+TimeoutStartSec=15min
+TimeoutStopSec=180s
+KillSignal=SIGINT
+KillMode=mixed
+LogRateLimitIntervalSec=60s
+LogRateLimitBurst=30
+

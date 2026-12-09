@@ -7,6 +7,7 @@ Wants=network-online.target
 Type=simple
 User=stalwart
 Group=stalwart
+WorkingDirectory=/opt/stalwart/current
 ExecStart=/opt/stalwart/current/stalwart --config /etc/stalwart/config.json
 Environment=STALWART_RECOVERY_MODE_BIND=127.0.0.1
 Environment=STALWART_RECOVERY_MODE_PORT=18080
@@ -33,6 +34,8 @@ MemoryHigh=512M
 MemoryMax=768M
 CPUWeight=50
 IOWeight=50
+LogRateLimitIntervalSec=60s
+LogRateLimitBurst=100
 
 [Install]
 WantedBy=multi-user.target
