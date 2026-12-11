@@ -60,6 +60,18 @@ def wait_ready():
             if attempt == 44: raise
             time.sleep(1)
 
+def wait_deployment_lock(lock, timeout=60):
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return
+        except BlockingIOError:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise RuntimeError('Another deployment still owns the lock; no deployment changes were made') from None
+            time.sleep(min(0.2, remaining))
+
 def snapshot():
     """Service must be stopped: keep one complete, checksum verified recovery group."""
     assert run('systemctl', 'show', 'stalwart.service', '-p', 'ActiveState', '--value').strip() == b'inactive'
@@ -144,7 +156,7 @@ def main():
     os.umask(0o077); ROOT.mkdir(parents=True, exist_ok=True)
     ROOT.chmod(0o755)
     (ROOT/'releases').mkdir(exist_ok=True); (ROOT/'releases').chmod(0o755)
-    lock = open(ROOT/'.deployment.lock', 'a'); fcntl.flock(lock, fcntl.LOCK_EX|fcntl.LOCK_NB)
+    lock = open(ROOT/'.deployment.lock', 'a'); wait_deployment_lock(lock)
     journal = json.loads((ROOT/'deployment.json').read_text()) if (ROOT/'deployment.json').exists() else {}
     unfinished = journal.get('phase') == 'switching'
     if unfinished and not args.resume:
