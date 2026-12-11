@@ -72,6 +72,24 @@ def wait_deployment_lock(lock, timeout=60):
                 raise RuntimeError('Another deployment still owns the lock; no deployment changes were made') from None
             time.sleep(min(0.2, remaining))
 
+def native_candidate(rows, head):
+    matches = [row for row in rows if row.get('head_sha') == head
+               and row.get('head_branch') == 'mine' and row.get('event') == 'push'
+               and row.get('path') == WORKFLOW
+               and row.get('repository', {}).get('id') == REPO_ID
+               and row.get('head_repository', {}).get('id') == REPO_ID
+               and isinstance(row.get('id'), int) and row['id'] > 0]
+    return max(matches, key=lambda row: row['id'], default=None)
+
+def deployment_candidate(head):
+    candidate = json.loads(run('python3', ROUTER, 'candidate', '--repo', REPO, '--workflow', WORKFLOW,
+                               '--ref', REF, '--sha', head, '--event', 'push'))
+    if candidate is not None:
+        return candidate
+    inventory = json.loads(run('gh', 'api', f'repositories/{REPO_ID}/actions/workflows/mine-native.yml/runs'
+                               f'?branch=mine&event=push&head_sha={head}&per_page=30'))
+    return native_candidate(inventory['workflow_runs'], head)
+
 def snapshot():
     """Service must be stopped: keep one complete, checksum verified recovery group."""
     assert run('systemctl', 'show', 'stalwart.service', '-p', 'ActiveState', '--value').strip() == b'inactive'
@@ -181,9 +199,9 @@ def main():
             if journal.get('phase')!='healthy' or journal.get('commit')!=head:
                 raise RuntimeError('Current release has no completed deployment receipt')
             health(); return
-        candidate = json.loads(run('python3', ROUTER, 'candidate', '--repo', REPO, '--workflow', WORKFLOW,
-                                  '--ref', REF, '--sha', head, '--event', 'push'))
-        if not candidate or candidate.get('conclusion')!='success': print('Waiting for verified mine CI'); return
+        candidate = deployment_candidate(head)
+        if not candidate or candidate.get('status') != 'completed' or candidate.get('conclusion')!='success':
+            print('Waiting for verified mine CI'); return
         args.sha, args.request = head, str(candidate['id'])
     if not args.sha or not args.request: parser.error('--sha and --request are required')
     target = stage(args.sha, args.request)
