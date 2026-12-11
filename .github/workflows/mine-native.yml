@@ -28,6 +28,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 deploy/reuse-program.py
+      - name: Verify deployment lock contention
+        run: python3 -B deploy/test_release_lock.py
       - uses: dtolnay/rust-toolchain@stable
         if: steps.reuse.outputs.reused != 'true'
       - uses: Swatinem/rust-cache@v2
