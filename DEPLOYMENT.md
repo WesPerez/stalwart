@@ -15,3 +15,10 @@ Before upgrades the service is stopped and a verified complete data/configuratio
 This installation receives mail for `weesai.com`. One mailbox owns fifteen AgentRouter addresses. SMTP port 25 accepts local recipients; IMAP TLS uses 993; the HTTP API is on loopback 18080 behind the existing mail-domain Nginx host. Sending and unrelated protocols are disabled. Keep explicit cache/message limits and bounded logs.
 
 Verify `/healthz/ready`, authenticated mailbox access, TLS identity, recipient mapping, local SMTP delivery followed by reading the stored message, and refusal to relay to an external domain. Never submit mail to an unrelated recipient as a test. Real internet delivery additionally depends on public MX and inbound port 25.
+
+
+## Public inbound acceptance
+
+The `inbound-check.yml` workflow checks the path from one GitHub-hosted runner. A connection timeout on that path alone does not establish a server-wide inbound failure. Check DNS MX, the listener, local TLS and an independent public source before changing server configuration.
+
+For complete acceptance, send one uniquely marked message from an already authorized external mailbox to an owned recipient, then read the Stalwart INBOX over authenticated TLS IMAP using a read-only selection and BODY.PEEK. Match the unique subject, recipient and body marker, and verify the public Received hop. A provider may rewrite Message-ID; preserve both IDs rather than treating that as missing delivery. Do not mark messages read, delete unrelated mail or repeat a send whose result is uncertain. Record the sending provider acceptance and receiver evidence separately.
